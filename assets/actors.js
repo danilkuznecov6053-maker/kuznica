@@ -204,17 +204,30 @@ return{smith:safe('smith',smith),impact:safe('impact',impact),kid:safe('kid',kid
     this.busy.add(i);
     const k = this.tok, per = a.cols * a.rows, t = Math.floor(i / per), ix = i % per;
     try {
+      if (!this.ts) this.ts = new Map();
       let T = this.ts.get(t);
-      if (!T) {
-        T = { img: null }; this.ts.set(t, T);
-        await new Promise((res, rej) => {
+      // ГОНКА, из-за которой кузнецы замирали: несколько кадров одного тайла
+      // запрашиваются в один тик (ask вызывает load для всего окна). Раньше второй
+      // вызов видел запись {img:null}, считал тайл готовым и звал drawImage(null)
+      // -> TypeError; кадр не попадал в this.f; Actor.set выходил по !im, и артист
+      // навсегда оставался в последней удавшейся позе (s0_hit: 2 кадров из 22).
+      // Теперь на тайле одно общее ядро загрузки, и все ждут его.
+      if (!T || !T.img) {
+        if (!T) { T = { img: null, p: null }; this.ts.set(t, T); }
+        if (!T.p) T.p = new Promise((res, rej) => {
           const im = new Image();
           im.onload = () => { T.img = im; res(); };
-          im.onerror = () => { this.ts.delete(t); rej(Error('tile ' + this.name + '_t' + t)); };
+          // drop() обнуляет this.ts: без проверки здесь ловился неперехваченный
+          // TypeError (this.ts null) вне try/catch — колбэк Image живёт в промисе.
+          im.onerror = () => { if (this.ts && this.ts.get(t) === T) this.ts.delete(t); rej(Error('tile ' + this.name + '_t' + t)); };
           im.src = (a.dir || '') + '/' + this.name + '_t' + t + '.webp';
         });
+        await T.p;
       }
       if (k !== this.tok) { this.busy.delete(i); return; }
+      if (!T.img) { this.busy.delete(i); return; }        // растр вытеснили во время ожидания
+      if (!this.ts.has(t)) this.ts.set(t, T);             // вернули освобождённый растр
+      if (!T.img.naturalWidth) throw Error('tile empty');
       const x = (ix % a.cols) * a.fw, y = Math.floor(ix / a.cols) * a.fh;
       // Кадр = HTMLCanvasElement: годится и для drawImage, и для createImageBitmap.
       // OffscreenCanvas не трогаем: в WKWebView createImageBitmap(offscreen) бросает,
@@ -237,7 +250,7 @@ return{smith:safe('smith',smith),impact:safe('impact',impact),kid:safe('kid',kid
       // растр тайла ~(1230x2352) = 11 МБ: отпускаем тайлы, в которых нет нужных сейчас
       // кадров; сам файл остаётся в HTTP-кэше, поэтому повторная загрузка дешёвая.
       for (const [ti, tt] of this.ts) {
-        if (!tt.img) continue;
+        if (!tt.img || tt.p) continue;   // не бросаем тайл, который кто-то сейчас ждёт
         const needed = [...this.want].some((j) => Math.floor(j / per) === ti && !this.f.has(j));
         if (!needed && this.ts.size > 1) { tt.img = null; this.ts.delete(ti); }
       }
