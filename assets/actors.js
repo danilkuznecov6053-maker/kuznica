@@ -187,7 +187,7 @@ return{smith:safe('smith',smith),impact:safe('impact',impact),kid:safe('kid',kid
    кадра, мы вырезаем его из тайла. Разрешение не режем — в портрете iPhone кадр
    рисуется примерно 1:1, а тайл 1230x2352 = 2.9 Мп, под лимитом canvas в iOS. */
 (() => {
-  const { TILE, hasDecoder, Clip, Actor } = Cast;
+  const { TILE, hasDecoder, Clip } = Cast;
   if (hasDecoder) return;
 
   Clip.prototype.sheet = async function (m) {
@@ -216,36 +216,35 @@ return{smith:safe('smith',smith),impact:safe('impact',impact),kid:safe('kid',kid
       }
       if (k !== this.tok) { this.busy.delete(i); return; }
       const x = (ix % a.cols) * a.fw, y = Math.floor(ix / a.cols) * a.fh;
-      const plain = () => ({ width: a.fw, height: a.fh, src: T.img, cut: [x, y, a.fw, a.fh], close() {} });
-      let frame = plain();
-      if (typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function') {
-        try {
-          const cv = new OffscreenCanvas(a.fw, a.fh);
-          cv.getContext('2d').drawImage(T.img, x, y, a.fw, a.fh, 0, 0, a.fw, a.fh);
-          frame = await createImageBitmap(cv);   // ImageBitmap, а не VideoFrame: иначе светятся края
-        } catch (e) { frame = plain(); }
+      // Кадр = HTMLCanvasElement: годится и для drawImage, и для createImageBitmap.
+      // OffscreenCanvas не трогаем: в WKWebView createImageBitmap(offscreen) бросает,
+      // а старый фоллбек отдавал Actor.set чужой объект -> drawImage кидался, и Cast.safe
+      // навсегда глушил smith/kid/visitors (кузнецы замирали, Тимка исчезал).
+      const cv = document.createElement('canvas');
+      cv.width = a.fw; cv.height = a.fh;
+      cv.getContext('2d').drawImage(T.img, x, y, a.fw, a.fh, 0, 0, a.fw, a.fh);
+      let frame = cv;
+      if (typeof createImageBitmap === 'function') {
+        try { frame = await createImageBitmap(cv); } catch (e) { frame = cv; }
       }
+      if (!frame.close) frame.close = function () {};
       if (k !== this.tok) { this.busy.delete(i); frame.close && frame.close(); return; }
       this.busy.delete(i);
       if (!this.pin && !this.want.has(i)) { frame.close && frame.close(); return; }
       if (this.f.has(i)) { const o = this.f.get(i); if (o !== frame) { o.close && o.close(); this.f.set(i, frame); } else frame.close && frame.close(); }
       else this.f.set(i, frame);
       // декодер тайла больше не нужен: освобождаем растр, файл остаётся в HTTP-кэше
-      if (this.pin && !this.busy.size && [...this.want].every((j) => this.f.has(j))) this.ts = new Map();
+      // растр тайла ~(1230x2352) = 11 МБ: отпускаем тайлы, в которых нет нужных сейчас
+      // кадров; сам файл остаётся в HTTP-кэше, поэтому повторная загрузка дешёвая.
+      for (const [ti, tt] of this.ts) {
+        if (!tt.img) continue;
+        const needed = [...this.want].some((j) => Math.floor(j / per) === ti && !this.f.has(j));
+        if (!needed && this.ts.size > 1) { tt.img = null; this.ts.delete(ti); }
+      }
     } catch (e) {
       this.busy.delete(i);
       if (k === this.tok) console.warn('tile ' + this.name, String(e));
     }
   };
 
-  const _put = Actor.prototype.put;
-  Actor.prototype.put = function (v, cv, m, ox = 0, oy = 0, e = 1) {
-    if (cv && cv.cut) { // вырезка прямо из тайла, когда ImageBitmap недоступен
-      const [x, y, w, h] = cv.cut;
-      v.save(); v.translate((m.x - ox + m.w / 2) * e, (m.y - oy) * e); v.scale(m.flip, 1);
-      v.drawImage(cv.src, x, y, w, h, -m.w / 2 * e, 0, m.w * e, m.h * e); v.restore();
-      return;
-    }
-    return _put.call(this, v, cv, m, ox, oy, e);
-  };
 })();
