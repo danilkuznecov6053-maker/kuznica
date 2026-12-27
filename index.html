@@ -8421,12 +8421,28 @@ const ARTEL_01 = {
 const oldForgeResize = resize, oldForgeAim = aimCamera, oldPlaceOverlay = placeOverlay;
 const oldRenderMenu01 = renderMenu, oldDrawFrame01 = drawFrame;
 function conceptCamera() {
-  const k = Math.min(innerWidth / 640, innerHeight / 360);
+  let k = Math.min(innerWidth / 640, innerHeight / 360);
+  // Ноги кузнецов не должны уезжать под карточку «Остап — Нож»: в портрете
+  // полоса кадра стояла по центру экрана, а карточка приклеена к точке стойки
+  // (toScreen(STATION, 292)) — получалось, что последние 42 px сцены (голени)
+  // были закрыты. Оставляем под кадром место под карточку и поднимаем сам кадр,
+  // если до кнопки «Удар» или нижней панели не хватает.
+  const bh = 360 * k;
+  const hitEl = document.getElementById('hit');
+  const hr = hitEl ? hitEl.getBoundingClientRect() : null;
+  // #hit на десктопе скрыт -> rect нулевой: считать можно только видимый элемент
+  const hitTop = hr && hr.height > 4 && hr.width > 4 ? hr.top : innerHeight;
+  const navTop = innerHeight - (typeof hdNavH === 'number' ? hdNavH : 0);
+  // под кадром нужно место на карточку (#job ~95px + зазоры)
+  const botLimit = Math.min(hitTop, navTop) - 112;
+  let y = (innerHeight - bh) / 2;
+  if (bh + 112 <= botLimit && y + bh > botLimit) y = botLimit - bh;   // только вверх, если влезает
   cam.scale = k; cam.w = innerWidth / k; cam.h = innerHeight / k;
   cam.x = cam.tx = 320; cam.y = 180; cam.shake = 0;
   ARTEL_01.scale = k / 3;
   ARTEL_01.x = (innerWidth - 640 * k) / 2;
-  ARTEL_01.y = (innerHeight - 360 * k) / 2;
+  ARTEL_01.y = y;
+  ARTEL_01.bandBottom = Math.round(y + bh);
 }
 resize = function () {
   oldForgeResize();
@@ -8452,8 +8468,15 @@ placeOverlay = function () {
   const job = $('#job'), p = toScreen(STATION[s.selected], 292);
   let x = p[0];
   if (panel) x = Math.min(x, innerWidth - panelWidth() - job.getBoundingClientRect().width / 2 - 12);
-  const maxY = innerHeight - hdNavH - job.getBoundingClientRect().height - 12;
-  job.style.transform = `translate(${x / ui}px,${Math.min(p[1], maxY) / ui}px) translateX(-50%)`;
+  const jobH = job.getBoundingClientRect().height;
+  const hitEl2 = $('#hit'), hr2 = hitEl2 ? hitEl2.getBoundingClientRect() : null;
+  const hitT2 = hr2 && hr2.height > 4 && hr2.width > 4 ? hr2.top : innerHeight;
+  const lim = Math.min(innerHeight - hdNavH - jobH - 12, hitT2 - jobH - 8);
+  const bandBot = ARTEL_01.bandBottom || 0;
+  // ставим карточку под полосу сцены, только если там реально есть место;
+  // иначе остаётся прежнее поведение (у ноги актера) — на широких экранах так и было
+  const yJob = (bandBot + 8 <= lim) ? Math.max(p[1], bandBot + 8) : p[1];
+  job.style.transform = `translate(${x / ui}px,${Math.min(yJob, lim) / ui}px) translateX(-50%)`;
   if (clientDialogOpen) {
     const r = $('#bubble').getBoundingClientRect(), p = toScreen(146, 160);
     const x = Math.min(innerWidth - r.width - 15, p[0]);
@@ -8743,14 +8766,14 @@ Promise.resolve(window.ARTEL_SCENE).then(async manifest=>{
 
 </script>
 <script src="assets/anim/cast.js"></script>
-<script>window.__artelDbg={build:'1.2.4',errs:[],t0:Date.now(),
+<script>window.__artelDbg={build:'1.2.5',errs:[],t0:Date.now(),
  f:{decoder:typeof ImageDecoder==='function',off:typeof OffscreenCanvas==='function',
      cib:typeof createImageBitmap==='function',sw:'serviceWorker'in navigator,
      rmoz:matchMedia('(prefers-reduced-motion: reduce)').matches,webp:(()=>{const c=document.createElement('canvas');return !!c.getContext('2d')})()}};
  addEventListener('error',e=>{try{__artelDbg.errs.push(String(e.message).slice(0,150))}catch(_){}},true);
  addEventListener('unhandledrejection',e=>{try{__artelDbg.errs.push('promise: '+String(e.reason).slice(0,120))}catch(_){}});
  (function(){const ce=console.error;console.error=function(){try{__artelDbg.errs.push([].map.call(arguments,x=>String(x)).join(' ').slice(0,150))}catch(_){}return ce.apply(console,arguments)}})();</script>
-<script src="assets/actors.js?v=1.2.4"></script>
+<script src="assets/actors.js?v=1.2.5"></script>
 <script src="assets/guild.js"></script>
 <script src="assets/minigames.js"></script>
 <script>
