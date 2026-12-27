@@ -1,0 +1,18 @@
+{
+  "name": "Кузнечная артель",
+  "short_name": "Артель",
+  "description": "Кузнечная артель — экономическая стратегия про кузню. Веб-издание 1.2.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["window-controls-overlay", "fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#140f0d",
+  "theme_color": "#140f0d",
+  "icons": [
+    { "src": "icon.png", "sizes": "256x256", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "256x256", "type": "image/png", "purpose": "maskable" }
+  ]
+}
