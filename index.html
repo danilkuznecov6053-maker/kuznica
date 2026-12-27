@@ -8743,14 +8743,14 @@ Promise.resolve(window.ARTEL_SCENE).then(async manifest=>{
 
 </script>
 <script src="assets/anim/cast.js"></script>
-<script>window.__artelDbg={build:'1.2.2',errs:[],t0:Date.now(),
+<script>window.__artelDbg={build:'1.2.3',errs:[],t0:Date.now(),
  f:{decoder:typeof ImageDecoder==='function',off:typeof OffscreenCanvas==='function',
      cib:typeof createImageBitmap==='function',sw:'serviceWorker'in navigator,
      rmoz:matchMedia('(prefers-reduced-motion: reduce)').matches,webp:(()=>{const c=document.createElement('canvas');return !!c.getContext('2d')})()}};
  addEventListener('error',e=>{try{__artelDbg.errs.push(String(e.message).slice(0,150))}catch(_){}},true);
  addEventListener('unhandledrejection',e=>{try{__artelDbg.errs.push('promise: '+String(e.reason).slice(0,120))}catch(_){}});
  (function(){const ce=console.error;console.error=function(){try{__artelDbg.errs.push([].map.call(arguments,x=>String(x)).join(' ').slice(0,150))}catch(_){}return ce.apply(console,arguments)}})();</script>
-<script src="assets/actors.js?v=1.2.2"></script>
+<script src="assets/actors.js?v=1.2.3"></script>
 <script src="assets/guild.js"></script>
 <script src="assets/minigames.js"></script>
 <script>
@@ -8760,24 +8760,88 @@ if (desktop) applyDisplay(); { let back = null; try { back = sessionStorage.getI
 
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});</script>
-<script>addEventListener('load',()=>{ if(!/dbg/i.test(location.hash)) return;
- setTimeout(()=>{ let d='';
-  try{ const cl=Object.values(Cast._clips);
-   const kinds={}; for(const c of cl) for(const im of (c.f?c.f.values():[])){const n=im&&im.constructor?im.constructor.name:typeof im;kinds[n]=(kinds[n]||0)+1}
-   d=['клипов:'+cl.length,'sheet:'+cl.filter(c=>c.src==='sheet').length,'avif:'+cl.filter(c=>c.d).length,
-      'bad:'+cl.filter(c=>c.bad).length,'кадры:'+JSON.stringify(kinds),
-      'Остап id:'+(Cast.S[0]&&Cast.S[0].a.id||'(пусто)'),'m:'+(Cast.S[0]&&!!Cast.S[0].a.m)].join('\n');
-  }catch(e){ d='Cast недоступен: '+e }
-  const b=window.__artelDbg||{}; const el=document.createElement('pre');
-  el.textContent=['сборка '+b.build, Object.entries(b.f||{}).map(([k,v])=>k+'='+(v?'да':'нет')).join(' '),
-    'ошибки ('+(b.errs||[]).length+'):\n'+(b.errs||[]).slice(0,6).join('\n'), d].join('\n\n');
-  el.setAttribute('style','position:fixed;left:6px;right:6px;bottom:64px;z-index:99999;margin:0;padding:10px 12px;'
-   +'background:#0d1216f2;color:#eef3ef;border:2px solid #e3b05a;border-radius:6px;font:12px/1.45 ui-monospace,monospace;'
-   +'white-space:pre-wrap;max-height:52vh;overflow:auto;pointer-events:auto');
-  document.body.append(el);
-  let last=''; const tick=()=>{ try{ const id=Cast.S[0]&&Cast.S[0].a.id; if(id!==last){last=id; el.dataset.id=id;
-    el.style.borderColor = (b.errs&&b.errs.length)?'#ff9a80':'#9fdc9a';} }catch(e){} };
-  setInterval(tick,400);
- },3000); });</script>
+<script>
+function artelDbgStart() {
+  if (document.querySelector('[data-adbg]')) return;   // уже показана
+  const B = (window.__artelDbg && __artelDbg.build) || '?';
+  let seen = null;
+  try { seen = localStorage.getItem('artel-dbg-seen'); } catch (e) {}
+  // Показывается сама один раз на каждую сборку (или по #dbg): иначе с телефона
+  // нечем отличить «обновление не долетело» от «правка не помогла».
+  if (!/dbg/i.test(location.hash) && seen === B) return;
+
+  const ids = new Set();
+  setInterval(() => { try { const x = Cast.S[0].a.id; if (x) ids.add(x); } catch (e) {} }, 120);
+
+  const box = document.createElement('div');
+  box.setAttribute('role', 'status'); box.setAttribute('data-adbg', '1');
+  // pointer-events:none обязательно: раньше панель лежала поверх кнопки «Начать новую
+  // игру» и глушила тап, из-за чего игра даже не стартовала.
+  box.setAttribute('style', 'position:fixed;left:6px;top:6px;z-index:99998;width:min(330px,88vw);'
+    + 'background:#0d1216e8;color:#eef3ef;border:2px solid #e3b05a;border-radius:8px;padding:8px 30px 8px 10px;'
+    + 'font:11.5px/1.45 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;pointer-events:none;'
+    + 'max-height:44vh;overflow:hidden;');
+  const x = document.createElement('button');
+  x.textContent = '×';
+  x.setAttribute('aria-label', 'Скрыть диагностику');
+  x.setAttribute('style', 'position:absolute;right:4px;top:4px;width:24px;height:24px;padding:0;'
+    + 'background:#263640;color:#eef3ef;border:0;font:14px/1 sans-serif;pointer-events:auto;cursor:pointer');
+  box.append(x);
+  document.body.append(box);
+
+  function render() {
+    let o;
+    try {
+      const CL = Object.values(Cast._clips);
+      let n = 0; const kinds = {};
+      for (const c of CL) for (const im of (c.f ? c.f.values() : [])) {
+        n++; const t = im && im.constructor ? im.constructor.name : typeof im;
+        kinds[t] = (kinds[t] || 0) + 1;
+      }
+      const e = document.querySelector('#ov');
+      const bb = e ? e.getBoundingClientRect() : null;
+      const m = Cast.S[0].a.m;
+      o = {
+        sheet: CL.filter(c => c.src === 'sheet').length,
+        avif: CL.filter(c => c.d).length,
+        bad: CL.filter(c => c.bad).length,
+        frames: n, kinds: Object.keys(kinds).join('/') || '\u043d\u0435\u0442',
+        id: Cast.S[0].a.id || '(\u043f\u0443\u0441\u0442\u043e)',
+        drawn: !!m,
+        ov: bb ? Math.round(bb.x) + ',' + Math.round(bb.y) + ' ' + Math.round(bb.width) + '\u00d7' + Math.round(bb.height) : '\u043d\u0435\u0442',
+        band: Math.round(640 * ARTEL_01.scale * 3) + '\u00d7' + Math.round(360 * ARTEL_01.scale * 3),
+        ticks: ids.size
+      };
+    } catch (err) { o = { castError: String(err).slice(0, 70) }; }
+    const d = window.__artelDbg || { errs: [], f: {} };
+    const errs = d.errs || [];
+    const bad = !!o.castError || errs.length > 0 || o.bad > 0 || o.drawn === false;
+    box.style.borderColor = bad ? '#ff9a80' : '#9fdc9a';
+    box.textContent = [
+      '\u0421\u0411\u041e\u0420\u041a\u0410 ' + B + ' \u00b7 ' + (bad ? '\u0415\u0421\u0422\u042c \u041f\u0420\u041e\u0411\u041b\u0415\u041c\u042b' : '\u0432\u0441\u0451 \u0432 \u043f\u043e\u0440\u044f\u0434\u043a\u0435'),
+      '\u0434\u0432\u0438\u0436\u043e\u043a: ' + (d.f.decoder ? 'AVIF' : 'WebP-\u0442\u0430\u0439\u043b\u044b (Safari)'),
+      'Reduce Motion: ' + (d.f.rmoz ? '\u0412\u041a\u041b \u2014 \u0441\u0442\u0430\u0442\u0438\u043a\u0430 \u043d\u0430\u043c\u0435\u0440\u0435\u043d\u043d\u043e' : '\u0432\u044b\u043a\u043b') + ' \u00b7 \u043a\u044d\u0448 \u0441\u0430\u0439\u0442\u0430: ' + (d.f.sw ? '\u0434\u0430' : '\u043d\u0435\u0442'),
+      '\u043a\u0430\u0434\u0440\u043e\u0432: ' + o.frames + ' (' + o.kinds + ')',
+      'sheet/avif/bad: ' + o.sheet + '/' + o.avif + '/' + o.bad,
+      '\u041e\u0441\u0442\u0430\u043f \u043d\u0430\u0440\u0438\u0441\u043e\u0432\u0430\u043d: ' + o.drawn + ', \u043a\u0430\u0434\u0440 ' + o.id,
+      '\u0441\u043c\u0435\u043d \u043a\u0430\u0434\u0440\u043e\u0432 \u0437\u0430 2 \u0441\u0435\u043a: ' + o.ticks + (o.ticks > 1 ? ' \u2192 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u044f \u0438\u0434\u0451\u0442' : ' \u2192 \u041d\u0415\u0422'),
+      '\u043a\u0430\u0434\u0440 \u0438\u0433\u0440\u044b ' + o.band + ' \u043d\u0430 \u044d\u043a\u0440\u0430\u043d\u0435 ' + innerWidth + '\u00d7' + innerHeight,
+      '\u043e\u0448\u0438\u0431\u043e\u043a: ' + errs.length + (errs.length ? '\n' + errs.slice(0, 3).join('\n') : ''),
+      o.castError || ''
+    ].join('\n');
+    box.append(x);
+  }
+  render();
+  const iv = setInterval(render, 600);
+  x.onclick = () => { clearInterval(iv); box.remove(); };
+  try { localStorage.setItem('artel-dbg-seen', B); } catch (e) {}
+  setTimeout(() => { clearInterval(iv); box.remove(); }, 25000);
+}
+// 'load' не срабатывает при навигации по якорю (#dbg) — document уже complete.
+if (document.readyState === 'complete') artelDbgStart();
+else addEventListener('load', artelDbgStart);
+setInterval(() => { if (/dbg/i.test(location.hash)) artelDbgStart(); }, 1500);
+</script>
+
 </body>
 </html>
