@@ -6817,7 +6817,8 @@ let menuPage = 'main', menuHasSave = false;
 function freshKeep() { const { sound, music, sfxVolume, musicVolume } = s; return Object.assign(fresh(), { sound, music, sfxVolume, musicVolume }); }
 function settingsRows() {
   const vol = (id, name, key, on, act) => `<div class="vol"><label for="${id}">${name}</label><input id="${id}" type="range" min="0" max="100" value="${Math.round(s[key] * 100)}" data-vol="${key}">${btn(act, on ? 'Выключить' : 'Включить')}</div>`, full = desktop ? prefs.full : !!document.fullscreenElement;
-  return `<h3>Звук</h3>${vol('sfx', 'Звуки', 'sfxVolume', s.sound, 'sound')}${vol('mus', 'Музыка', 'musicVolume', s.music, 'music')}
+  return `<h3>Веб-сборка ${window.__artelDbg?.build || '?'}</h3>
+  <div class="opt"><span>${[__artelDbg?.f?.decoder ? 'ImageDecoder (AVIF)' : 'WebP-тайлы (Safari)', __artelDbg?.f?.rmoz ? 'Reduce Motion ВКЛЮЧЁН — анимация выключена намеренно' : 'анимация включена', __artelDbg?.errs?.length ? 'ошибок: ' + __artelDbg.errs.length : 'без ошибок'].filter(Boolean).join(' · ')}</span></div>` + `<h3>Звук</h3>${vol('sfx', 'Звуки', 'sfxVolume', s.sound, 'sound')}${vol('mus', 'Музыка', 'musicVolume', s.music, 'music')}
     <div class="screenBox"><h3>Экран</h3><div class="opt"><label for="res">Разрешение</label><select id="res" data-pref="res"><option value="auto"${prefs.res === 'auto' ? ' selected' : ''}>Авто</option>${RES.map((r) => `<option value="${r}"${prefs.res === r ? ' selected' : ''}>${r.replace('x', ' × ')}</option>`).join('')}</select></div>
     <div class="opt"><span>Во весь экран</span>${btn('fullscreen', full ? 'Включено' : 'Выключено')}</div></div>
     ${false ? `<h3 data-raw>${prefs.lang === 'en' ? 'Graphics' : 'Графика'}</h3><div class="opt seg" data-raw><button type="button" class="b" aria-pressed="false" data-act="graphics:3d">3D</button><button type="button" class="b" aria-pressed="true" data-act="graphics:2d">2D</button></div>` : ''}
@@ -8742,7 +8743,14 @@ Promise.resolve(window.ARTEL_SCENE).then(async manifest=>{
 
 </script>
 <script src="assets/anim/cast.js"></script>
-<script src="assets/actors.js"></script>
+<script>window.__artelDbg={build:'1.2.2',errs:[],t0:Date.now(),
+ f:{decoder:typeof ImageDecoder==='function',off:typeof OffscreenCanvas==='function',
+     cib:typeof createImageBitmap==='function',sw:'serviceWorker'in navigator,
+     rmoz:matchMedia('(prefers-reduced-motion: reduce)').matches,webp:(()=>{const c=document.createElement('canvas');return !!c.getContext('2d')})()}};
+ addEventListener('error',e=>{try{__artelDbg.errs.push(String(e.message).slice(0,150))}catch(_){}},true);
+ addEventListener('unhandledrejection',e=>{try{__artelDbg.errs.push('promise: '+String(e.reason).slice(0,120))}catch(_){}});
+ (function(){const ce=console.error;console.error=function(){try{__artelDbg.errs.push([].map.call(arguments,x=>String(x)).join(' ').slice(0,150))}catch(_){}return ce.apply(console,arguments)}})();</script>
+<script src="assets/actors.js?v=1.2.2"></script>
 <script src="assets/guild.js"></script>
 <script src="assets/minigames.js"></script>
 <script>
@@ -8752,5 +8760,24 @@ if (desktop) applyDisplay(); { let back = null; try { back = sessionStorage.getI
 
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});</script>
+<script>addEventListener('load',()=>{ if(!/dbg/i.test(location.hash)) return;
+ setTimeout(()=>{ let d='';
+  try{ const cl=Object.values(Cast._clips);
+   const kinds={}; for(const c of cl) for(const im of (c.f?c.f.values():[])){const n=im&&im.constructor?im.constructor.name:typeof im;kinds[n]=(kinds[n]||0)+1}
+   d=['клипов:'+cl.length,'sheet:'+cl.filter(c=>c.src==='sheet').length,'avif:'+cl.filter(c=>c.d).length,
+      'bad:'+cl.filter(c=>c.bad).length,'кадры:'+JSON.stringify(kinds),
+      'Остап id:'+(Cast.S[0]&&Cast.S[0].a.id||'(пусто)'),'m:'+(Cast.S[0]&&!!Cast.S[0].a.m)].join('\n');
+  }catch(e){ d='Cast недоступен: '+e }
+  const b=window.__artelDbg||{}; const el=document.createElement('pre');
+  el.textContent=['сборка '+b.build, Object.entries(b.f||{}).map(([k,v])=>k+'='+(v?'да':'нет')).join(' '),
+    'ошибки ('+(b.errs||[]).length+'):\n'+(b.errs||[]).slice(0,6).join('\n'), d].join('\n\n');
+  el.setAttribute('style','position:fixed;left:6px;right:6px;bottom:64px;z-index:99999;margin:0;padding:10px 12px;'
+   +'background:#0d1216f2;color:#eef3ef;border:2px solid #e3b05a;border-radius:6px;font:12px/1.45 ui-monospace,monospace;'
+   +'white-space:pre-wrap;max-height:52vh;overflow:auto;pointer-events:auto');
+  document.body.append(el);
+  let last=''; const tick=()=>{ try{ const id=Cast.S[0]&&Cast.S[0].a.id; if(id!==last){last=id; el.dataset.id=id;
+    el.style.borderColor = (b.errs&&b.errs.length)?'#ff9a80':'#9fdc9a';} }catch(e){} };
+  setInterval(tick,400);
+ },3000); });</script>
 </body>
 </html>

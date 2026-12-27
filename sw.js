@@ -2,7 +2,7 @@
    Стратегия: stale-while-revalidate. Первый загрузка качает всё, дальше игра
    стартует мгновенно и офлайн, а обновлённые файлы подтягиваются в фоне.
    Ключ кармана меняем вместе с версией сборки, чтобы игроков не держало на старом кэше. */
-const CACHE = 'artel-web-1.2.0';
+const CACHE = 'artel-web-1.2.2';
 const CORE = ['./', './index.html', './manifest.json', './icon.png', './apple-touch-icon.png', './ios-manifest.json'];
 
 self.addEventListener('install', (e) => {
